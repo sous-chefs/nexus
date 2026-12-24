@@ -32,3 +32,11 @@ nexus_install 'default' do
   context_path '/'
 end
 ```
+
+The port must be between 1 and 65535, and the context must be an absolute
+URL path. With `loopback_only true`, both generated configuration files
+bind to loopback. `work_dir` defaults to a `work` directory below `home`;
+a missing custom directory is created with the Nexus account as owner.
+An existing custom directory keeps its ownership and permissions. Service
+activation and readiness follow `service_actions`; for image preparation,
+use `service_actions :nothing`.

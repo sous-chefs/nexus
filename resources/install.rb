@@ -16,10 +16,12 @@ property :home, String,
          description: 'Nexus installation path.'
 
 property :port, Integer,
+         callbacks: { 'must be between 1 and 65535' => ->(value) { (1..65_535).cover?(value) } },
          default: 8080,
          description: 'Nexus HTTP port.'
 
 property :context_path, String,
+         callbacks: { 'must be an absolute URL path' => ->(value) { value.match?(%r{\A/(?:[a-zA-Z0-9._~-]+/?)*\z}) } },
          default: '/nexus',
          description: 'Nexus web application context path.'
 
@@ -28,7 +30,7 @@ property :loopback_only, [true, false],
          description: 'Bind Jetty to loopback only.'
 
 property :work_dir, String,
-         default: '/usr/local/nexus/work',
+         default: lazy { ::File.join(home, 'work') },
          description: 'Nexus work directory.'
 
 property :version, String,
@@ -84,11 +86,15 @@ action :create do
     action :install
   end
 
-  %w(bin conf logs pid tmp work).each do |dir|
-    directory ::File.join(new_resource.home, dir) do
+  directories = %w(bin conf logs pid tmp).map { |name| ::File.join(new_resource.home, name) }
+  work_dir = new_resource.work_dir
+  default_work_dir = ::File.join(new_resource.home, 'work')
+  (directories | [work_dir]).each do |path|
+    directory path do
       owner new_resource.user
       group new_resource.group
       recursive true
+      not_if { path == work_dir && path != default_work_dir && ::File.directory?(path) }
     end
   end
 
@@ -97,14 +103,14 @@ action :create do
     source 'nexus.properties.erb'
     owner new_resource.user
     group new_resource.group
-    mode '0775'
+    mode '0644'
     variables(
       nexus_port: new_resource.port,
-      nexus_host: '0.0.0.0',
+      nexus_host: new_resource.loopback_only ? '127.0.0.1' : '0.0.0.0',
       nexus_context_path: new_resource.context_path,
       work_dir: new_resource.work_dir
     )
-    notifies :restart, "service[#{new_resource.service_name}]", :delayed
+    notifies :restart, "service[#{new_resource.service_name}]", :delayed if Array(new_resource.service_actions).include?(:start)
   end
 
   template ::File.join(new_resource.home, 'conf', 'jetty.xml') do
@@ -112,9 +118,9 @@ action :create do
     source 'jetty.xml.erb'
     owner new_resource.user
     group new_resource.group
-    mode '0775'
+    mode '0644'
     variables(loopback: new_resource.loopback_only)
-    notifies :restart, "service[#{new_resource.service_name}]", :delayed
+    notifies :restart, "service[#{new_resource.service_name}]", :delayed if Array(new_resource.service_actions).include?(:start)
   end
 
   systemd_unit "#{new_resource.service_name}.service" do
@@ -137,8 +143,8 @@ action :create do
         WantedBy: 'multi-user.target',
       }
     )
-    action [:create, :enable]
-    notifies :restart, "service[#{new_resource.service_name}]", :delayed
+    action :create
+    notifies :restart, "service[#{new_resource.service_name}]", :delayed if Array(new_resource.service_actions).include?(:start)
   end
 
   service new_resource.service_name do
@@ -153,7 +159,7 @@ action :create do
         )
       )
     end
-    only_if { new_resource.wait_for_service }
+    only_if { new_resource.wait_for_service && Array(new_resource.service_actions).include?(:start) }
   end
 end
 
