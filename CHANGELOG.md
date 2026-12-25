@@ -1,5 +1,14 @@
 # Changelog
 
+## [5.0.2](https://github.com/sous-chefs/nexus/compare/v5.0.1...v5.0.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* handle Nexus artifact redirects without leaking credentials ([#84](https://github.com/sous-chefs/nexus/issues/84)) ([3ad86fd](https://github.com/sous-chefs/nexus/commit/3ad86fde708080a1584d7affdc958cef0f2df155))
+* honor Nexus installation paths and service actions ([#85](https://github.com/sous-chefs/nexus/issues/85)) ([2f9cffc](https://github.com/sous-chefs/nexus/commit/2f9cffc6da9f58b8e660c2066b4610377cb91c4d))
+* retry Nexus readiness checks without logging secrets ([#83](https://github.com/sous-chefs/nexus/issues/83)) ([424cf27](https://github.com/sous-chefs/nexus/commit/424cf27903d1e8f074ec9ad21b66a2cbadd14da4))
+
 ## [5.0.1](https://github.com/sous-chefs/nexus/compare/v5.0.0...v5.0.1) (2026-08-17)
 
 
