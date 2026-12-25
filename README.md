@@ -48,3 +48,10 @@ Support this project by becoming a sponsor. Your logo will show up here with a l
 ![https://opencollective.com/sous-chefs/sponsor/7/website](https://opencollective.com/sous-chefs/sponsor/7/avatar.svg?avatarHeight=100)
 ![https://opencollective.com/sous-chefs/sponsor/8/website](https://opencollective.com/sous-chefs/sponsor/8/avatar.svg?avatarHeight=100)
 ![https://opencollective.com/sous-chefs/sponsor/9/website](https://opencollective.com/sous-chefs/sponsor/9/avatar.svg?avatarHeight=100)
+
+For API resource readiness checks, `retries` is the number of extra
+attempts after the first status request and defaults to 10. `retry_delay`
+is the delay between attempts, in seconds. A reachable server reporting a
+state other than `STARTED` is retried the same way as a transient
+connection failure. Set `skip_service_check: true` to omit the status
+request when service readiness is managed separately.

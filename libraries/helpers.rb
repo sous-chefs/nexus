@@ -41,22 +41,31 @@ module NexusCookbook
     end
 
     def nexus_service_available?(config = {})
-      retries = config['retries']
-      retry_delay = config['retry_delay']
-
-      begin
-        nexus_anonymous_client(config).status['state'] == 'STARTED'
-      rescue Errno::ECONNREFUSED, NexusCli::CouldNotConnectToNexusException, NexusCli::UnexpectedStatusCodeException => e
-        if retries.positive?
-          retries -= 1
-          Chef::Log.info "Could not connect to Nexus, #{retries} attempt(s) left"
-          Chef::Log.info "Nexus error: #{e.inspect}"
-          sleep retry_delay
-          retry
-        end
-
-        false
+      retries = config.fetch('retries', 10)
+      retry_delay = config.fetch('retry_delay', 10)
+      if !retries.is_a?(Integer) || retries.negative?
+        raise ArgumentError, 'Nexus readiness retries must be a non-negative integer'
       end
+      if !retry_delay.is_a?(Numeric) || !retry_delay.finite? || retry_delay.negative?
+        raise ArgumentError, 'Nexus readiness retry_delay must be a non-negative finite number'
+      end
+
+      (retries + 1).times do |attempt|
+        return true if nexus_started?(config)
+        break if attempt == retries
+
+        Chef::Log.info "Nexus is not ready (#{retries - attempt} retries left)"
+        sleep retry_delay
+      end
+
+      false
+    end
+
+    def nexus_started?(config)
+      nexus_anonymous_client(config).status['state'] == 'STARTED'
+    rescue Errno::ECONNREFUSED, Errno::ECONNRESET, Net::OpenTimeout, Net::ReadTimeout,
+           NexusCli::CouldNotConnectToNexusException, NexusCli::UnexpectedStatusCodeException
+      false
     end
 
     def ensure_nexus_service_available(config = {})
