@@ -25,3 +25,8 @@ nexus_proxy_repository 'maven_central' do
   policy 'RELEASE'
 end
 ```
+
+When using the `nexus_artifact_url` recipe helper, pass the server URL
+with a context path for a non-default deployment. The helper encodes
+artifact coordinates, resolves relative redirects, and rejects non-HTTP
+targets and HTTPS downgrades. Redirects to other origins omit credentials.

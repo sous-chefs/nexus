@@ -79,32 +79,63 @@ module NexusCookbook
       args = Mash.new.merge(args)
       check_required_artifact_args!(args)
 
-      nexus_url = '/nexus/service/local/artifact/maven/redirect?'
-      nexus_url += "r=#{args['repository']}"
-      nexus_url += "&g=#{args['group_id']}"
-      nexus_url += "&a=#{args['artifact_id']}"
-      nexus_url += "&v=#{args['version']}"
-      nexus_url += "&c=#{args['package_type']}" if args['package_type']
-      nexus_url += "&e=#{args['extension']}" if args['extension']
-
-      url = URI.join(args['server'], nexus_url)
-      url.userinfo = "#{args['username']}:#{args['password']}" if args['username']
-
-      Chef::Log.info("Nexus artifact URL generated #{url}")
-      full_url_after_redirect(url)
+      endpoint = URI.parse(args['server'])
+      validate_artifact_uri!(endpoint)
+      endpoint.path = endpoint.path.sub(%r{/\z}, '')
+      endpoint.path = '/nexus' if endpoint.path.empty?
+      endpoint.path += '/service/local/artifact/maven/redirect'
+      endpoint.query = URI.encode_www_form(
+        {
+          r: args['repository'], g: args['group_id'], a: args['artifact_id'],
+          v: args['version'], c: args['package_type'], e: args['extension']
+        }.compact
+      )
+      endpoint.fragment = nil
+      credentials = [args['username'], args['password']] if args['username']
+      full_url_after_redirect(endpoint, credentials)
+    rescue URI::InvalidURIError
+      raise ArgumentError, 'Invalid Nexus artifact URL'
     end
 
-    def full_url_after_redirect(uri)
+    def full_url_after_redirect(uri, credentials = nil)
+      validate_artifact_uri!(uri)
+      credentials ||= uri.userinfo&.split(':', 2)&.map { |part| URI::DEFAULT_PARSER.unescape(part) }
       http = Net::HTTP.new(uri.host, uri.port)
-      http.use_ssl = true if uri.scheme == 'https'
+      http.use_ssl = uri.scheme == 'https'
+      http.open_timeout = 10
+      http.read_timeout = 30
 
       request = Net::HTTP::Get.new(uri.request_uri)
-      request.basic_auth(*uri.userinfo.split(':')) if uri.userinfo
+      request.basic_auth(credentials.first, credentials[1].to_s) if credentials
 
       result = http.request(request)
-      redirected_uri = URI.parse(result.header['location'])
-      redirected_uri.userinfo = uri.userinfo
+      location = result['location']
+      unless %w(301 302 303 307 308).include?(result.code) && location && !location.empty?
+        raise "Expected Nexus artifact redirect, received HTTP #{result.code}"
+      end
+
+      redirected_uri = URI.join(uri, location)
+      validate_artifact_uri!(redirected_uri)
+      if uri.scheme == 'https' && redirected_uri.scheme == 'http'
+        raise 'Nexus artifact redirect would downgrade HTTPS'
+      end
+
+      # Preserve credentials only on redirects within the original origin.
+      redirected_uri.password = nil
+      redirected_uri.user = nil
+      if credentials && [uri.scheme, uri.host, uri.port] == [redirected_uri.scheme, redirected_uri.host, redirected_uri.port]
+        escaped = credentials.map { |value| URI.encode_www_form_component(value.to_s).gsub('+', '%20') }
+        redirected_uri.userinfo = escaped.join(':')
+      end
       redirected_uri.to_s
+    rescue URI::InvalidURIError
+      raise ArgumentError, 'Invalid Nexus artifact URL'
+    end
+
+    def validate_artifact_uri!(uri)
+      return if uri.is_a?(URI::HTTP) && uri.host && !uri.host.empty?
+
+      raise ArgumentError, 'Nexus artifact URLs must use HTTP or HTTPS'
     end
 
     def check_required_artifact_args!(args)
